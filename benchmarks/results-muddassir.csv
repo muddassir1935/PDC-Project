@@ -1,0 +1,56 @@
+experiment,implementation,ranks,threads,units,dataset,n,d,k,max_iters,epsilon,repeat,iterations,converged,wall_s,compute_s,comm_s,time_per_iter_s,oversubscribed,schedule,note
+strong,serial,1,1,1,medium-hard,500000,64,32,100,1e-6,1,100,no,37.842,,,0.3784,no,,
+strong,serial,1,1,1,medium-hard,500000,64,32,100,1e-6,2,100,no,38.564,,,0.3856,no,,
+strong,serial,1,1,1,medium-hard,500000,64,32,100,1e-6,3,100,no,40.785,,,0.4078,no,,
+strong,hybrid,1,1,1,medium-hard,500000,64,32,100,1e-6,1,100,no,53.585,53.32,0.236,0.5359,no,,sanity: MPI overhead vs serial
+strong,hybrid,1,2,2,medium-hard,500000,64,32,100,1e-6,1,100,no,53.36,53.238,0.094,0.5336,no,,
+strong,hybrid,1,2,2,medium-hard,500000,64,32,100,1e-6,2,100,no,53.792,53.675,0.091,0.5379,no,,
+strong,hybrid,1,2,2,medium-hard,500000,64,32,100,1e-6,3,100,no,53.203,53.094,0.084,0.532,no,,
+strong,hybrid,2,1,2,medium-hard,500000,64,32,100,1e-6,1,100,no,31.114,30.895,0.505,0.3111,no,,
+strong,hybrid,2,1,2,medium-hard,500000,64,32,100,1e-6,2,100,no,31.711,31.416,0.392,0.3171,no,,
+strong,hybrid,2,1,2,medium-hard,500000,64,32,100,1e-6,3,100,no,31.826,31.545,0.373,0.3183,no,,
+strong,hybrid,2,2,4,medium-hard,500000,64,32,100,1e-6,1,100,no,32.167,31.741,0.459,0.3217,no,,
+strong,hybrid,2,2,4,medium-hard,500000,64,32,100,1e-6,2,100,no,36.323,36.062,0.249,0.3632,no,,
+strong,hybrid,2,2,4,medium-hard,500000,64,32,100,1e-6,3,100,no,35.72,35.546,0.161,0.3572,no,,
+strong,hybrid,4,1,4,medium-hard,500000,64,32,100,1e-6,1,100,no,20.817,20.512,0.39,0.2082,no,,
+strong,hybrid,4,1,4,medium-hard,500000,64,32,100,1e-6,2,100,no,21.393,21.08,0.571,0.2139,no,,
+strong,hybrid,4,1,4,medium-hard,500000,64,32,100,1e-6,3,100,no,21.784,21.344,0.655,0.2178,no,,
+strong,hybrid,1,4,4,medium-hard,500000,64,32,100,1e-6,1,100,no,58.301,58.179,0.088,0.583,no,,
+strong,hybrid,1,4,4,medium-hard,500000,64,32,100,1e-6,2,100,no,57.991,57.857,0.102,0.5799,no,,
+strong,hybrid,1,4,4,medium-hard,500000,64,32,100,1e-6,3,100,no,57.725,57.589,0.104,0.5773,no,,
+strong,hybrid,4,2,8,medium-hard,500000,64,32,100,1e-6,1,100,no,23.351,22.441,1.128,0.2335,yes,,oversubscribed: 8 units on 4-core VM
+strong,hybrid,4,2,8,medium-hard,500000,64,32,100,1e-6,2,100,no,327.667,23.003,305.569,3.2767,yes,,oversubscribed: 8 units on 4-core VM
+strong,hybrid,4,2,8,medium-hard,500000,64,32,100,1e-6,3,100,no,39.68,31.605,25.603,0.3968,yes,,oversubscribed: 8 units on 4-core VM
+strong,hybrid,2,4,8,medium-hard,500000,64,32,100,1e-6,1,100,no,30.603,30.352,0.369,0.306,yes,,oversubscribed: 8 units on 4-core VM
+strong,hybrid,2,4,8,medium-hard,500000,64,32,100,1e-6,2,100,no,30.761,30.458,0.387,0.3076,yes,,oversubscribed: 8 units on 4-core VM
+strong,hybrid,2,4,8,medium-hard,500000,64,32,100,1e-6,3,100,no,30.753,30.479,0.429,0.3075,yes,,oversubscribed: 8 units on 4-core VM
+strong,hybrid,8,1,8,medium-hard,500000,64,32,100,1e-6,1,100,no,33.416,9.391,24.184,0.3342,yes,,oversubscribed: 8 units on 4-core VM
+strong,hybrid,8,1,8,medium-hard,500000,64,32,100,1e-6,2,100,no,41.57,9.242,32.535,0.4157,yes,,oversubscribed: 8 units on 4-core VM
+strong,hybrid,8,1,8,medium-hard,500000,64,32,100,1e-6,3,100,no,39.636,9.351,30.745,0.3964,yes,,oversubscribed: 8 units on 4-core VM
+strong,mpi,2,1,2,medium-hard,500000,64,32,100,1e-6,1,100,no,29.602,,,0.296,no,,
+strong,mpi,2,1,2,medium-hard,500000,64,32,100,1e-6,2,100,no,29.14,,,0.2914,no,,
+strong,mpi,2,1,2,medium-hard,500000,64,32,100,1e-6,3,100,no,29.413,,,0.2941,no,,
+strong,mpi,4,1,4,medium-hard,500000,64,32,100,1e-6,1,100,no,21.269,,,0.2127,no,,
+strong,mpi,4,1,4,medium-hard,500000,64,32,100,1e-6,2,100,no,22.292,,,0.2229,no,,
+strong,mpi,4,1,4,medium-hard,500000,64,32,100,1e-6,3,100,no,21.067,,,0.2107,no,,
+strong,mpi,8,1,8,medium-hard,500000,64,32,100,1e-6,1,100,no,28.53,,,0.2853,yes,,oversubscribed: 8 units on 4-core VM
+strong,mpi,8,1,8,medium-hard,500000,64,32,100,1e-6,2,100,no,30.128,,,0.3013,yes,,oversubscribed: 8 units on 4-core VM
+strong,mpi,8,1,8,medium-hard,500000,64,32,100,1e-6,3,100,no,30.782,,,0.3078,yes,,oversubscribed: 8 units on 4-core VM
+strong,omp,1,2,2,medium-hard,500000,64,32,100,1e-6,1,100,no,21.109,,,0.2111,no,,
+strong,omp,1,2,2,medium-hard,500000,64,32,100,1e-6,2,100,no,21.113,,,0.2111,no,,
+strong,omp,1,2,2,medium-hard,500000,64,32,100,1e-6,3,100,no,20.992,,,0.2099,no,,
+strong,omp,1,4,4,medium-hard,500000,64,32,100,1e-6,1,100,no,17.224,,,0.1722,no,,
+strong,omp,1,4,4,medium-hard,500000,64,32,100,1e-6,2,100,no,17.321,,,0.1732,no,,
+strong,omp,1,4,4,medium-hard,500000,64,32,100,1e-6,3,100,no,17.38,,,0.1738,no,,
+static-vs-dynamic,hybrid,2,2,4,medium-hard,500000,64,32,100,1e-6,1,100,no,27.949,27.622,0.313,0.2795,no,dynamic(1024),
+static-vs-dynamic,hybrid,2,2,4,medium-hard,500000,64,32,100,1e-6,2,100,no,31.463,31.159,0.357,0.3146,no,dynamic(1024),
+static-vs-dynamic,hybrid,2,2,4,medium-hard,500000,64,32,100,1e-6,3,100,no,31.008,30.706,0.407,0.3101,no,dynamic(1024),
+static-vs-dynamic,hybrid-static,2,2,4,medium-hard,500000,64,32,100,1e-6,1,100,no,26.157,25.785,0.485,0.2616,no,static,
+static-vs-dynamic,hybrid-static,2,2,4,medium-hard,500000,64,32,100,1e-6,2,100,no,26.439,26.115,0.444,0.2644,no,static,
+static-vs-dynamic,hybrid-static,2,2,4,medium-hard,500000,64,32,100,1e-6,3,100,no,26.201,25.873,0.576,0.262,no,static,
+static-vs-dynamic,hybrid,1,4,4,medium-hard,500000,64,32,100,1e-6,1,100,no,52.527,52.413,0.087,0.5253,no,dynamic(1024),
+static-vs-dynamic,hybrid,1,4,4,medium-hard,500000,64,32,100,1e-6,2,100,no,52.905,52.785,0.094,0.5291,no,dynamic(1024),
+static-vs-dynamic,hybrid,1,4,4,medium-hard,500000,64,32,100,1e-6,3,100,no,52.598,52.484,0.086,0.526,no,dynamic(1024),
+static-vs-dynamic,hybrid-static,1,4,4,medium-hard,500000,64,32,100,1e-6,1,100,no,43.247,43.133,0.087,0.4325,no,static,
+static-vs-dynamic,hybrid-static,1,4,4,medium-hard,500000,64,32,100,1e-6,2,100,no,43.134,43.02,0.085,0.4313,no,static,
+static-vs-dynamic,hybrid-static,1,4,4,medium-hard,500000,64,32,100,1e-6,3,100,no,42.654,42.541,0.087,0.4265,no,static,
