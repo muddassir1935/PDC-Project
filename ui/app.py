@@ -344,7 +344,9 @@ def build_kmeans_command(
             )
         # --bind-to none is mandatory: OpenMPI defaults to binding each rank to
         # one core, which pins all OpenMP threads onto a single core and flattens scaling.
-        cmd = [mpirun_path, "--bind-to", "none"]
+        # --allow-run-as-root is a no-op for non-root users (e.g. WSL) and lets the
+        # dashboard work on machines that run as root (mpirun refuses otherwise).
+        cmd = [mpirun_path, "--allow-run-as-root", "--bind-to", "none"]
         if oversubscribe:
             cmd.append("--oversubscribe")
         cmd.extend(["-np", str(ranks)])

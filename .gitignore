@@ -7,6 +7,8 @@ bin/
 data/*.bin
 data/*.dat
 data/*.csv
+# Assignment files written by the Streamlit dashboard (ui/app.py)
+data/*.assign
 !data/README.md
 
 # Benchmark raw runs (summaries and plots in benchmarks/ are committed)
