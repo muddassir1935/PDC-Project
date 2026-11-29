@@ -168,8 +168,11 @@ def main():
     ax.set_ylabel("Efficiency E = S / P")
     ax.set_title("Parallel efficiency — Medium-hard (500k x 64, K=32)")
     ax.set_xticks([1, 2, 4, 8])
-    ax.set_ylim(0, 1.1)
-    ax.legend(fontsize=8, loc="upper right")
+    # E > 1 at 2 units is real measured data on this host (host-cap artefact,
+    # not superlinear scaling) — the axis must show it, not clip it.
+    ax.set_ylim(0, 1.5)
+    # Lower left is empty here; upper right collides with the shaded-region note.
+    ax.legend(fontsize=8, loc="lower left")
     ax.grid(True, alpha=0.3)
     ax.set_xlim(0.8, 8.5)
     shade_oversubscribed(ax, 8.5)
@@ -242,9 +245,9 @@ def main():
         ax.legend(fontsize=8)
         ax.grid(True, axis="y", alpha=0.3)
         ax.text(0.01, -0.18,
-                "Same hybrid source; static via -DHYBRID_STATIC_SCHEDULE. "
+                "Same hybrid source; static via -DHYBRID_STATIC_SCHEDULE.\n"
                 "On the user's 2P+10E laptop dynamic is expected to win; "
-                "on this host-capped VM the gap is small.",
+                "on this host-capped VM static wins.",
                 transform=ax.transAxes, fontsize=8, color="#666666")
         fig.tight_layout()
         fig.savefig(os.path.join(OUT, "schedule.png"), dpi=150)
