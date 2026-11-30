@@ -546,10 +546,7 @@ def render_sidebar() -> Tuple[Optional[Path], Optional[int], Optional[int], Opti
 # ---------------------------------------------------------------------------
 def render_tab_generator() -> None:
     st.header("Dataset Generator")
-    st.write(
-        "Generate reproducible binary `float64` datasets using `scripts/gen_data.py`. "
-        "Each dataset also writes a `.meta.json` sidecar file."
-    )
+    st.write("Generate reproducible binary `float64` datasets (each writes a `.meta.json` sidecar).")
 
     st.subheader("Quick Presets")
     pcols = st.columns(len(DATASET_PRESETS))
@@ -633,17 +630,14 @@ def render_tab_generator() -> None:
 
     if st.session_state["gen_result"]:
         gres = st.session_state["gen_result"]
-        st.markdown("**Executed Command:**")
-        st.code(gres["command"], language="bash")
         if gres["ok"]:
             out_path = Path(gres["out_path"])
             size_mb = out_path.stat().st_size / (1024 * 1024) if out_path.exists() else 0.0
             st.success(f"Generated `{out_path.name}` ({size_mb:.2f} MB).")
-            meta = load_dataset_meta(out_path)
-            if meta and meta.get("raw"):
-                st.json(meta["raw"])
         else:
             st.error(f"Dataset generation failed: {gres['error']}")
+        with st.expander("Executed command"):
+            st.code(gres["command"], language="bash")
 
 
 # ---------------------------------------------------------------------------
@@ -661,17 +655,15 @@ def render_tab_runner(
     mode = st.selectbox("Execution Mode", options=list(MODE_CONFIG.keys()))
     cfg = MODE_CONFIG[mode]
 
-    col1, col2, col3, col4 = st.columns(4)
+    col1, col2, col3 = st.columns(3)
     ranks = 1
     threads = 1
-    oversubscribe = True
+    # Read the persisted Advanced-options value before the slider, so the
+    # slider's max tracks the checkbox without a one-rerun lag (the checkbox
+    # itself lives in the expander below).
+    oversubscribe = st.session_state.get("run_oversubscribe", True)
 
     if cfg["uses_mpi"]:
-        oversubscribe = col2.checkbox(
-            "Enable `--oversubscribe`",
-            value=True,
-            help="Required if MPI ranks exceed physical/logical core slots.",
-        )
         max_ranks = max(nproc * 2, 8) if oversubscribe else max(nproc, 1)
         default_ranks = min(2, max_ranks)
         ranks = col1.slider("MPI Ranks (P)", min_value=1, max_value=max_ranks, value=default_ranks)
@@ -681,23 +673,30 @@ def render_tab_runner(
     if cfg["uses_omp"]:
         max_threads = max(nproc, 8)
         default_threads = min(2 if cfg["uses_mpi"] else min(4, nproc), max_threads)
-        threads = col3.slider(
+        threads = col2.slider(
             "OpenMP Threads (OMP_NUM_THREADS)",
             min_value=1,
             max_value=max_threads,
             value=max(1, default_threads),
         )
     else:
-        col3.metric("OpenMP Threads", "1 (N/A)")
+        col2.metric("OpenMP Threads", "1 (N/A)")
 
-    max_iters = col4.number_input("Max Iterations", min_value=1, max_value=1000, value=100, step=10)
+    max_iters = col3.number_input("Max Iterations", min_value=1, max_value=1000, value=100, step=10)
 
-    c5, c6 = st.columns([1, 2])
-    epsilon = c5.text_input("Epsilon (convergence threshold)", value="1e-6").strip()
-    save_assign = c6.checkbox(
-        "Save assignments for verification (`data/.ui_<mode>.assign`)",
-        value=True,
-    )
+    with st.expander("Advanced options"):
+        if cfg["uses_mpi"]:
+            oversubscribe = st.checkbox(
+                "Enable `--oversubscribe`",
+                value=True,
+                key="run_oversubscribe",
+                help="Required if MPI ranks exceed physical/logical core slots.",
+            )
+        epsilon = st.text_input("Epsilon (convergence threshold)", value="1e-6").strip()
+        save_assign = st.checkbox(
+            "Save assignments for verification (`data/.ui_<mode>.assign`)",
+            value=True,
+        )
 
     if cfg["uses_mpi"] and ranks * threads > nproc:
         st.warning(
@@ -723,8 +722,8 @@ def render_tab_runner(
     if err:
         st.warning(err)
     elif cmd:
-        st.caption("Command preview:")
-        st.code(format_command(cmd, env_overrides), language="bash")
+        with st.expander("Command preview"):
+            st.code(format_command(cmd, env_overrides), language="bash")
 
     if st.button(
         f"Run {mode}",
@@ -750,7 +749,8 @@ def render_tab_runner(
 
     st.divider()
     st.subheader(f"Last Run Result: {last['mode']}")
-    st.code(last["command"], language="bash")
+    with st.expander("Executed command"):
+        st.code(last["command"], language="bash")
 
     if not last["ok"]:
         st.error(f"Run failed: {last['error']}")
@@ -829,19 +829,19 @@ def render_tab_compare(
         default=["Serial", "OpenMP", "Hybrid Dynamic(1024)"],
     )
 
-    c1, c2, c3, c4 = st.columns(4)
+    c1, c2, c3 = st.columns(3)
     ranks = c1.slider("MPI Ranks (for MPI/Hybrid)", 1, max(nproc * 2, 8), min(2, max(nproc, 1)))
     threads = c2.slider("OpenMP Threads (for OMP/Hybrid)", 1, max(nproc, 8), min(2, max(nproc, 1)))
     max_iters = c3.number_input("Compare Max Iters", min_value=1, max_value=1000, value=100, step=10)
-    epsilon = c4.text_input("Compare Epsilon", value="1e-6").strip()
 
-    c5, c6 = st.columns(2)
-    oversubscribe = c5.checkbox("Use `--oversubscribe` for MPI runs", value=True, key="cmp_oversub")
-    save_assign = c6.checkbox(
-        "Save assignments to verify correctness against Serial",
-        value=True,
-        key="cmp_save_assign",
-    )
+    with st.expander("Advanced options"):
+        epsilon = st.text_input("Compare Epsilon", value="1e-6").strip()
+        oversubscribe = st.checkbox("Use `--oversubscribe` for MPI runs", value=True, key="cmp_oversub")
+        save_assign = st.checkbox(
+            "Save assignments to verify correctness against Serial",
+            value=True,
+            key="cmp_save_assign",
+        )
 
     if len(selected_modes) < 2:
         st.info("Pick at least **2 modes** to run a side-by-side comparison.")
@@ -1030,16 +1030,10 @@ def render_tab_benchmarks() -> None:
 
     if machine == "Muse VM":
         csv_path = BENCH_DIR / "results.csv"
-        st.caption(
-            "Source: `benchmarks/results.csv` (4-vCPU cloud VM, host-capped ~1.5-2.5 CPUs; "
-            "69 verified runs across strong, static-vs-dynamic, weak, and large-headline)."
-        )
+        st.caption("Source: `benchmarks/results.csv` — 69 runs.")
     else:
         csv_path = BENCH_DIR / "results-muddassir.csv"
-        st.caption(
-            "Source: `benchmarks/results-muddassir.csv` (Seed Ubuntu VM, i5-1235U, 4 vCPUs; "
-            "55 runs — serial T1 = 39.06 s, best OpenMP 1x4 = 17.31 s, S = 2.26x)."
-        )
+        st.caption("Source: `benchmarks/results-muddassir.csv` — 55 runs.")
 
     if not csv_path.exists():
         st.warning(
@@ -1105,7 +1099,8 @@ def render_tab_benchmarks() -> None:
             st.success("Plots regenerated successfully.")
         else:
             st.error(f"Plot generation failed: {plog['error']}")
-        st.code(plog["command"], language="bash")
+        with st.expander("Executed command"):
+            st.code(plog["command"], language="bash")
 
     plot_specs = [
         (
