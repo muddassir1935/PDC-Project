@@ -35,7 +35,6 @@ BIN_DIR = REPO_ROOT / "bin"
 DATA_DIR = REPO_ROOT / "data"
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 BENCH_DIR = REPO_ROOT / "benchmarks"
-UI_ASSETS_DIR = REPO_ROOT / "ui" / "assets"
 
 ALL_BINARIES = [
     "kmeans_serial",
@@ -383,19 +382,6 @@ def verify_assignments(ref_path: Path, new_path: Path) -> Dict[str, Any]:
         "stdout": res["stdout"],
         "error": res["error"],
     }
-
-
-def show_image(container: Any, img_path: Path, caption: Optional[str] = None) -> None:
-    """Display an image across both Streamlit 1.37 (use_column_width) and 1.40+ (use_container_width)."""
-    params = inspect.signature(container.image).parameters
-    kwargs: Dict[str, Any] = {}
-    if caption:
-        kwargs["caption"] = caption
-    if "use_container_width" in params:
-        kwargs["use_container_width"] = True
-    elif "use_column_width" in params:
-        kwargs["use_column_width"] = True
-    container.image(str(img_path), **kwargs)
 
 
 def init_session_state() -> None:
@@ -1017,23 +1003,23 @@ def render_tab_compare(
 
 
 # ---------------------------------------------------------------------------
-# Tab 4: Scaling Benchmarks & Plots
+# Tab 4: Scaling Benchmarks
 # ---------------------------------------------------------------------------
 def render_tab_benchmarks() -> None:
-    st.header("Scaling Benchmarks & Plots")
+    st.header("Scaling Benchmarks")
 
     machine = st.radio(
         "Select Benchmark Machine",
-        options=["Muse VM", "Seed VM"],
+        options=["Seed VM", "Faiz WSL2"],
         horizontal=True,
     )
 
-    if machine == "Muse VM":
-        csv_path = BENCH_DIR / "results.csv"
-        st.caption("Source: `benchmarks/results.csv` — 69 runs.")
-    else:
+    if machine == "Seed VM":
         csv_path = BENCH_DIR / "results-muddassir.csv"
-        st.caption("Source: `benchmarks/results-muddassir.csv` — 55 runs.")
+        st.caption("Source: `benchmarks/results-muddassir.csv`.")
+    else:
+        csv_path = BENCH_DIR / "results-faiz.csv"
+        st.caption("Source: `benchmarks/results-faiz.csv`.")
 
     if not csv_path.exists():
         st.warning(
@@ -1071,68 +1057,6 @@ def render_tab_benchmarks() -> None:
     st.caption(f"Showing **{len(filtered)}** of **{len(df)}** rows.")
     st.dataframe(filtered, use_container_width=True, hide_index=True)
 
-    st.divider()
-
-    # Plots section (Muse VM only — plot_benchmarks.py reads results.csv only)
-    if machine == "Seed VM":
-        st.info(
-            "`benchmarks/plot_benchmarks.py` generates plots from `benchmarks/results.csv` (Muse VM) only. "
-            "For Seed VM, inspect the verified 55-row table above."
-        )
-        return
-
-    st.subheader("Scaling Plots (Muse VM)")
-    if st.button("Regenerate Plots", disabled=st.session_state["is_running"]):
-        st.session_state["is_running"] = True
-        try:
-            cmd = [sys.executable, str((BENCH_DIR / "plot_benchmarks.py").relative_to(REPO_ROOT))]
-            with st.spinner("Regenerating PNG plots from `benchmarks/results.csv`..."):
-                res = run_subprocess(cmd, timeout=120)
-            st.session_state["plot_regen_log"] = res
-        finally:
-            st.session_state["is_running"] = False
-        st.rerun()
-
-    if st.session_state["plot_regen_log"]:
-        plog = st.session_state["plot_regen_log"]
-        if plog["ok"]:
-            st.success("Plots regenerated successfully.")
-        else:
-            st.error(f"Plot generation failed: {plog['error']}")
-        with st.expander("Executed command"):
-            st.code(plog["command"], language="bash")
-
-    plot_specs = [
-        (
-            "speedup.png",
-            "Strong Scaling — Speedup vs Units",
-            "Note: Amdahl curves (s = 0.02, s = 0.05) are reference curves — not measured serial fractions.",
-        ),
-        ("efficiency.png", "Parallel Efficiency (E = S / P)", ""),
-        ("weak_scaling.png", "Weak Scaling (125k points/rank)", ""),
-        ("schedule.png", "Scheduling Policy: Static vs Dynamic(1024)", ""),
-    ]
-
-    missing_pngs = [fname for fname, _, _ in plot_specs if not (BENCH_DIR / fname).exists()]
-    if missing_pngs:
-        st.warning(
-            f"Missing plot files in `benchmarks/`: {', '.join(missing_pngs)}. "
-            "Click **Regenerate Plots** above to generate them."
-        )
-
-    p_col1, p_col2 = st.columns(2)
-    for idx, (fname, title, note) in enumerate(plot_specs):
-        target_col = p_col1 if idx % 2 == 0 else p_col2
-        img_path = BENCH_DIR / fname
-        target_col.markdown(f"**{title}**")
-        if img_path.exists():
-            show_image(target_col, img_path)
-            if note:
-                target_col.caption(note)
-        else:
-            target_col.info(f"`benchmarks/{fname}` not found. Click **Regenerate Plots** above.")
-
-
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
 # Main Entrypoint
@@ -1155,7 +1079,7 @@ def main() -> None:
             "1. Dataset Generator",
             "2. Live Runner",
             "3. Side-by-Side Compare",
-            "4. Benchmarks & Plots",
+            "4. Benchmarks",
         ]
     )
 
