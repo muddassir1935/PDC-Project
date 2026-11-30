@@ -19,11 +19,9 @@ Workload (why fixed 100 iterations):
   is the reported program wall time; time-per-iteration is also recorded
   so the fixed-iteration design is visible in the CSV.
 
-Machine (this workspace VM): 4 vCPUs, ~7.7 GB RAM (see M5_RUN_LOG.md).
-  8-unit configurations oversubscribe the 4 physical cores and are
-  labelled oversubscribed in the CSV. 2->4 thread scaling was flat in
-  this VM in M4 (host cap, not code) — the numbers below are labelled
-  host-capped where that repeats.
+Machine: the CSV records one machine's runs (see --csv). The
+  "oversubscribed" column flags configurations whose unit count exceeds
+  the machine's core count — set it from the machine you run on.
 
 Timing definitions (differ per program — see M5_RUN_LOG.md):
   serial: iteration loop only (init excluded, t_start after init).
@@ -35,15 +33,19 @@ Timing definitions (differ per program — see M5_RUN_LOG.md):
 
 Usage:
   python3 benchmarks/run_benchmarks.py [--repeats N] [--only STRONG|WEAK|LARGE|STATIC]
-  Results append to benchmarks/results.csv (one row per run, written
-  after each run so an interrupted session keeps partial results).
-  Plots: python3 benchmarks/plot_benchmarks.py
+                                       [--csv benchmarks/results-faiz.csv]
+  Results append to the CSV given by --csv (default benchmarks/results.csv),
+  one row per run, written after each run so an interrupted session keeps
+  partial results. One CSV file per machine: the Seed VM uses
+  benchmarks/results-muddassir.csv, Faiz's WSL2 uses
+  benchmarks/results-faiz.csv. Never mix machines in one file.
 """
 
 import argparse
 import csv
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -52,8 +54,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ROOT, "bin")
 DATA = os.path.join(ROOT, "data")
 CSV_PATH = os.path.join(ROOT, "benchmarks", "results.csv")
-MPIRUN = os.path.join(os.path.expanduser("~"), "workspace", "tools",
-                      "openmpi", "bin", "mpirun")
+# System mpirun first (WSL2 / any machine with OpenMPI installed); fall
+# back to this workspace's extracted OpenMPI wrappers.
+MPIRUN = shutil.which("mpirun") or os.path.join(
+    os.path.expanduser("~"), "workspace", "tools", "openmpi", "bin",
+    "mpirun")
 
 # Persistent OpenMPI wrappers only (system mpicc does not exist here).
 ENV = dict(os.environ)
@@ -70,6 +75,13 @@ DATASETS = {
     "weak-250k": ("weak-250k.bin", 250_000, 64, 32),
     "weak-1m": ("weak-1m.bin", 1_000_000, 64, 32),
     "large": ("large.bin", 1_000_000, 128, 64),
+    # Large-hard: same N/D/K as Large but overlapping centres (R=1.0),
+    # so it runs the full 100 iterations (standard Large converges in 2).
+    "large-hard": ("large-hard.bin", 1_000_000, 128, 64),
+    # XL tier from the proposal (5M points); xl-hard is its overlapping
+    # variant for scaling runs.
+    "xl": ("xl.bin", 5_000_000, 32, 16),
+    "xl-hard": ("xl-hard.bin", 5_000_000, 32, 16),
 }
 
 TIME_RE = re.compile(r"time(?: \(wall\))?:\s+([0-9.]+)\s*s")
@@ -118,7 +130,10 @@ def run_config(cfg, repeat):
     elif impl == "mpi":
         # --oversubscribe: 8-rank configs exceed this 4-slot host's slots;
         # that IS the oversubscription under test, not an error.
-        cmd = [MPIRUN, "--allow-run-as-root", "--oversubscribe",
+        # --bind-to none: OpenMPI's default binds each rank to one core,
+        # which pins a hybrid rank's threads to a single core (M5 finding).
+        cmd = [MPIRUN, "--allow-run-as-root", "--bind-to", "none",
+               "--oversubscribe",
                "-np", str(cfg["ranks"]),
                os.path.join(BIN, "kmeans_mpi"), datafile,
                str(n), str(d), str(k), str(MAX_ITERS), EPSILON]
@@ -130,7 +145,8 @@ def run_config(cfg, repeat):
         env["OMP_NUM_THREADS"] = str(cfg["threads"])
         binary = ("kmeans_hybrid_static" if impl == "hybrid-static"
                   else "kmeans_hybrid")
-        cmd = [MPIRUN, "--allow-run-as-root", "--oversubscribe",
+        cmd = [MPIRUN, "--allow-run-as-root", "--bind-to", "none",
+               "--oversubscribe",
                "-np", str(cfg["ranks"]),
                os.path.join(BIN, binary), datafile,
                str(n), str(d), str(k), str(MAX_ITERS), EPSILON]
@@ -164,39 +180,45 @@ def run_config(cfg, repeat):
         "wall_s": wall, "compute_s": compute or "",
         "comm_s": comm or "",
         "time_per_iter_s": round(wall / iters, 4) if iters else "",
-        "oversubscribed": "yes" if cfg["ranks"] * cfg["threads"] > 4
-                          else "no",
+        "oversubscribed": "yes" if cfg["ranks"] * cfg["threads"]
+                          > cfg.get("cores", 4) else "no",
         "schedule": cfg.get("schedule", ""),
         "note": cfg.get("note", ""),
     }
 
 
-def strong_configs():
+def strong_configs(cores=4):
     cfgs = []
     cfgs.append({"experiment": "strong", "implementation": "serial",
-                 "ranks": 1, "threads": 1, "dataset": "medium-hard"})
+                 "ranks": 1, "threads": 1, "dataset": "medium-hard",
+                 "cores": cores})
     # Hybrid 1x1: sanity check (MPI overhead over serial), 1 repeat.
     cfgs.append({"experiment": "strong", "implementation": "hybrid",
                  "ranks": 1, "threads": 1, "dataset": "medium-hard",
-                 "repeats": 1, "note": "sanity: MPI overhead vs serial"})
+                 "repeats": 1, "note": "sanity: MPI overhead vs serial",
+                 "cores": cores})
     for ranks, threads in [(1, 2), (2, 1), (2, 2), (4, 1), (1, 4),
                            (4, 2), (2, 4), (8, 1)]:
         note = ""
-        if ranks * threads > 4:
-            note = "oversubscribed: 8 units on 4-core VM"
+        if ranks * threads > cores:
+            note = (f"oversubscribed: {ranks * threads} units "
+                    f"on {cores}-core machine")
         cfgs.append({"experiment": "strong", "implementation": "hybrid",
                      "ranks": ranks, "threads": threads,
-                     "dataset": "medium-hard", "note": note})
+                     "dataset": "medium-hard", "note": note,
+                     "cores": cores})
     for ranks in (2, 4, 8):
         cfgs.append({"experiment": "strong", "implementation": "mpi",
                      "ranks": ranks, "threads": 1,
                      "dataset": "medium-hard",
-                     "note": "oversubscribed: 8 units on 4-core VM"
-                             if ranks > 4 else ""})
+                     "note": (f"oversubscribed: {ranks} units "
+                              f"on {cores}-core machine")
+                             if ranks > cores else "",
+                     "cores": cores})
     for threads in (2, 4):
         cfgs.append({"experiment": "strong", "implementation": "omp",
                      "ranks": 1, "threads": threads,
-                     "dataset": "medium-hard"})
+                     "dataset": "medium-hard", "cores": cores})
     return cfgs
 
 
@@ -218,15 +240,17 @@ def static_configs():
     ]
 
 
-def weak_configs():
+def weak_configs(cores=4):
     # Work per unit fixed: N grows with P (125k points per unit).
     cfgs = []
     for ranks, ds in [(1, "weak-125k"), (2, "weak-250k"),
                       (4, "medium-hard"), (8, "weak-1m")]:
         cfgs.append({"experiment": "weak", "implementation": "hybrid",
                      "ranks": ranks, "threads": 1, "dataset": ds,
-                     "note": "oversubscribed: 8 units on 4-core VM"
-                             if ranks > 4 else ""})
+                     "note": (f"oversubscribed: {ranks} units "
+                              f"on {cores}-core machine")
+                             if ranks > cores else "",
+                     "cores": cores})
     return cfgs
 
 
@@ -241,7 +265,44 @@ def large_configs():
     ]
 
 
-def load_completed():
+def _tier_strong(experiment, dataset):
+    """Strong-scaling subset (8 configs, max 4 units) for a new tier.
+
+    Same shape as the medium-hard strong set, without the oversubscribed
+    8-unit configs. Runs use --bind-to none (see run_config), recorded
+    in the note column so these rows are never mixed up with the older
+    bound medium-hard rows.
+    """
+    cfgs = [{"experiment": experiment, "implementation": "serial",
+             "ranks": 1, "threads": 1, "dataset": dataset,
+             "note": "bind-to none"}]
+    for ranks, threads in [(1, 2), (2, 1), (2, 2), (4, 1)]:
+        cfgs.append({"experiment": experiment, "implementation": "hybrid",
+                     "ranks": ranks, "threads": threads,
+                     "dataset": dataset, "note": "bind-to none"})
+    for ranks in (2, 4):
+        cfgs.append({"experiment": experiment, "implementation": "mpi",
+                     "ranks": ranks, "threads": 1,
+                     "dataset": dataset, "note": "bind-to none"})
+    cfgs.append({"experiment": experiment, "implementation": "omp",
+                 "ranks": 1, "threads": 4, "dataset": dataset,
+                 "note": "bind-to none"})
+    return cfgs
+
+
+def large_hard_configs():
+    # Large-hard: 1M x 128, K=64, overlapping centres (R=1.0) — the
+    # Large tier that actually scales (standard Large converges in 2).
+    return _tier_strong("large-hard-strong", "large-hard")
+
+
+def xl_configs():
+    # XL-hard: 5M x 32, K=16, overlapping centres (R=1.0) — the
+    # proposal's stress tier, as a scaling run.
+    return _tier_strong("xl-strong", "xl-hard")
+
+
+def load_completed(csv_path):
     """(experiment, implementation, ranks, threads, dataset) -> #rows done.
 
     Lets a run interrupted (e.g. by a VM/runtime restart) resume without
@@ -249,9 +310,9 @@ def load_completed():
     a re-run with different parameters never reuses stale rows.
     """
     done = {}
-    if not os.path.exists(CSV_PATH):
+    if not os.path.exists(csv_path):
         return done
-    with open(CSV_PATH, newline="") as fh:
+    with open(csv_path, newline="") as fh:
         for row in csv.DictReader(fh):
             key = (row["experiment"], row["implementation"],
                    int(row["ranks"]), int(row["threads"]), row["dataset"])
@@ -263,29 +324,42 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--only", choices=["STRONG", "WEAK", "LARGE", "STATIC",
-                                       "ALL"], default="ALL")
+                                       "LARGE-HARD", "XL", "ALL"],
+                    default="ALL")
     ap.add_argument("--resume", action="store_true",
                     help="skip configurations already completed in "
-                         "results.csv (e.g. after an interrupted run)")
+                         "the CSV (e.g. after an interrupted run)")
+    ap.add_argument("--csv", default=CSV_PATH,
+                    help="results file (one file per machine, e.g. "
+                         "benchmarks/results-faiz.csv)")
+    ap.add_argument("--cores", type=int, default=os.cpu_count() or 4,
+                    help="cores on this machine (oversubscription flag; "
+                         "default: detected core count)")
     args = ap.parse_args(argv)
-    completed = load_completed() if args.resume else {}
+    csv_path = args.csv
+    completed = load_completed(csv_path) if args.resume else {}
     if args.resume:
         print(f"resume: {sum(completed.values())} completed run(s) in "
-              f"{CSV_PATH}", flush=True)
+              f"{csv_path}", flush=True)
+    print(f"results file: {csv_path} | cores: {args.cores}", flush=True)
 
     groups = []
     if args.only in ("STRONG", "ALL"):
-        groups.append(("strong scaling", strong_configs()))
+        groups.append(("strong scaling", strong_configs(args.cores)))
     if args.only in ("STATIC", "ALL"):
         groups.append(("static vs dynamic", static_configs()))
     if args.only in ("WEAK", "ALL"):
-        groups.append(("weak scaling", weak_configs()))
+        groups.append(("weak scaling", weak_configs(args.cores)))
     if args.only in ("LARGE", "ALL"):
         groups.append(("Large headline", large_configs()))
+    if args.only in ("LARGE-HARD", "ALL"):
+        groups.append(("Large-hard strong", large_hard_configs()))
+    if args.only in ("XL", "ALL"):
+        groups.append(("XL strong", xl_configs()))
 
-    need_header = not os.path.exists(CSV_PATH)
+    need_header = not os.path.exists(csv_path)
     n_done = 0
-    with open(CSV_PATH, "a", newline="") as fh:
+    with open(csv_path, "a", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=FIELDNAMES)
         if need_header:
             w.writeheader()
@@ -314,7 +388,7 @@ def main(argv=None):
                     print(f"{row['wall_s']:.3f}s "
                           f"({row['iterations']} iters)", flush=True)
                     n_done += 1
-    print(f"done: {n_done} runs, results in {CSV_PATH}")
+    print(f"done: {n_done} runs, results in {csv_path}")
     return 0
 
 
