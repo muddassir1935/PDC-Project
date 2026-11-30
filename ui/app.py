@@ -1134,84 +1134,6 @@ def render_tab_benchmarks() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Tab 5: Architecture & Viva Quick Reference
-# ---------------------------------------------------------------------------
-def render_tab_architecture() -> None:
-    st.header("Architecture & Viva Quick Reference")
-
-    arch_img = UI_ASSETS_DIR / "architecture.png"
-    if arch_img.exists():
-        show_image(st, arch_img, caption="Hybrid MPI + OpenMP Architecture")
-
-    st.subheader("SPMD Execution Flow (Hybrid MPI + OpenMP)")
-    steps = [
-        (
-            "1. Initialization & Broadcast (`MPI_Bcast`)",
-            "Rank 0 loads the binary `float64` dataset and selects K initial centroids using "
-            "deterministic **Farthest-Point (Maximin)** initialization. `MPI_Bcast` sends the "
-            "initial `K x D` centroids to all P ranks.",
-        ),
-        (
-            "2. Data Distribution (`MPI_Scatterv`)",
-            "Dataset rows are partitioned into contiguous `N / P` slices (first `N % P` ranks get "
-            "1 extra point) and sent with `MPI_Scatterv`. Rank 0 frees the full dataset afterward.",
-        ),
-        (
-            "3. Local Assignment (`#pragma omp parallel for`)",
-            "Inside each rank, OpenMP threads assign local points in parallel (`schedule(dynamic, 1024)` "
-            "or `schedule(static)`). Each thread accumulates into **64-byte cache-line padded private "
-            "arrays** (`tsums`, `tcounts`) — eliminating data races and false sharing — then merges "
-            "serially after the implicit barrier.",
-        ),
-        (
-            "4. Global Aggregation (`MPI_Allreduce(MPI_SUM)`)",
-            "Three `MPI_Allreduce` calls sum local `K x D` coordinate sums, `K` counts, and `SSE` "
-            "across all ranks. Per-iteration communication is **O(K * D)**, independent of N.",
-        ),
-        (
-            "5. Replicated Centroid Update & Convergence (No Separate `MPI_Bcast`!)",
-            "Because `MPI_Allreduce` delivers identical global sums and counts to **every** rank, "
-            "each rank independently computes the exact same new centroids (keeping the old centroid "
-            "if a cluster is empty) and checks `max_shift < epsilon`. No extra `MPI_Bcast` is needed "
-            "and all ranks exit on the same iteration (preventing deadlocks).",
-        ),
-        (
-            "6. Final Collection (`MPI_Gatherv`)",
-            "After convergence or `max_iters`, `MPI_Gatherv` gathers each rank's local assignments "
-            "back to Rank 0 in file order (`int32` per point).",
-        ),
-    ]
-
-    for title, body in steps:
-        with st.container(border=True):
-            st.markdown(f"**{title}**")
-            st.write(body)
-
-    st.subheader("Key Parallel Computing Formulas")
-    f1, f2, f3 = st.columns(3)
-    with f1:
-        with st.container(border=True):
-            st.markdown("**Speedup**")
-            st.latex(r"S(P) = \frac{T_1}{T_P}")
-            st.caption("Ratio of serial time to parallel time on P units.")
-    with f2:
-        with st.container(border=True):
-            st.markdown("**Parallel Efficiency**")
-            st.latex(r"E(P) = \frac{S(P)}{P} = \frac{T_1}{P \cdot T_P}")
-            st.caption("Fraction of ideal speedup achieved per processing unit.")
-    with f3:
-        with st.container(border=True):
-            st.markdown("**Amdahl's Law**")
-            st.latex(r"S(P) \le \frac{1}{s + \frac{1 - s}{P}}")
-            st.caption("Theoretical strong-scaling cap given serial fraction s.")
-
-    st.info(
-        "**Viva Reminder (`--bind-to none`):** OpenMPI binds each rank to a single CPU core by default, "
-        "which pins all OpenMP threads inside a rank onto that one core and flattens thread scaling. "
-        "Always run hybrid MPI + OpenMP with `mpirun --bind-to none`."
-    )
-
-
 # ---------------------------------------------------------------------------
 # Main Entrypoint
 # ---------------------------------------------------------------------------
@@ -1228,13 +1150,12 @@ def main() -> None:
     st.title("Parallel K-Means Clustering (Hybrid MPI + OpenMP)")
     st.caption("FAST-NUCES Karachi — Parallel & Distributed Computing (PDC) Project Dashboard")
 
-    tab1, tab2, tab3, tab4, tab5 = st.tabs(
+    tab1, tab2, tab3, tab4 = st.tabs(
         [
             "1. Dataset Generator",
             "2. Live Runner",
             "3. Side-by-Side Compare",
             "4. Benchmarks & Plots",
-            "5. Architecture & Viva",
         ]
     )
 
@@ -1246,8 +1167,6 @@ def main() -> None:
         render_tab_compare(datafile, n, d, k)
     with tab4:
         render_tab_benchmarks()
-    with tab5:
-        render_tab_architecture()
 
 
 if __name__ == "__main__":
