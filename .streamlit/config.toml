@@ -1,0 +1,11 @@
+# Streamlit theme — light, easy on the eyes.
+# Warm off-white background (softer than pure white), soft dark-grey text
+# (softer than pure black), calm teal accent. Applied automatically when
+# running `streamlit run ui/app.py` from the repo root.
+[theme]
+base = "light"
+primaryColor = "#0F766E"
+backgroundColor = "#FAF9F6"
+secondaryBackgroundColor = "#F0EEE9"
+textColor = "#1F2937"
+font = "sans serif"
