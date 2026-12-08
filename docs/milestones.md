@@ -18,8 +18,8 @@
 | M2 | MPI version (`src/kmeans_mpi.c`): Scatterv distribution, local sums/counts, Allreduce aggregation — *Lead: Faiz & Muddassir* | `feature/m2-mpi` | Matches serial assignments (within float tolerance) on same data/seed; runs on 1/2/4 ranks |
 | M3 | OpenMP version (`src/kmeans_omp.c`): parallel-for assignment, per-thread sums + merge — *Lead: Qaim & Faiz* | `feature/m3-openmp` | Matches serial; scales across 1/2/4 threads |
 | M4 | Hybrid integration (`src/kmeans_hybrid.c`): MPI between processes + OpenMP inside; empty-cluster guard; compute vs communication timing split — *All members* | `feature/m4-hybrid` | Hybrid matches serial; runs in mixed configs (e.g. 2 ranks × 2 threads) |
-| M5 | Benchmarks: strong & weak scaling (1/2/4/8 units), 3–5 repeats, speedup/efficiency, Amdahl comparison, plots — *Lead: Qaim & Faiz* | `feature/m5-benchmarks` | CSV results + Speedup / Efficiency / Weak-scaling graphs in `benchmarks/` |
-| M6 | Final report + viva slides + demo run instructions — *All members* | `feature/m6-report` | Report PDF and slides in `report/`; a fresh clone builds and runs the demo |
+| M5 | Benchmarks: strong & weak scaling (1/2/4/8 units), 3 repeats, speedup/efficiency, Amdahl comparison — *Lead: Qaim & Faiz* | `feature/m5-benchmarks` | Team-machine CSV results in `benchmarks/` and scaling figures in the report |
+| M6 | Final report + dashboard + demo run instructions — *All members* | `feature/m6-report` | Final report PDF in `report/`; a fresh clone builds and runs the demo |
 
 ## Scope guards
 
