@@ -1,7 +1,7 @@
 # Parallel K-Means Clustering on Large-Scale Datasets using Hybrid MPI + OpenMP
 
-**Course:** Parallel and Distributed Computing (PDC) — FAST NUCES, Karachi Campus
-**Project proposal:** Submitted (Parallel K-Means, Hybrid MPI + OpenMP)
+**Course:** Parallel & Distributed Computing (CS 3006), Section 7E — FAST-NUCES, Karachi Campus  
+**Instructor:** Dr. Ghufran Ahmed
 
 | Member | ID |
 |---|---|
@@ -9,131 +9,166 @@
 | Faiz Hussain | 23K-2061 |
 | Qaim Mehdi | 23K-2075 |
 
-## Problem & Objective
+## Problem Statement
 
-K-Means clustering groups N unlabeled data points (D dimensions each) into K clusters using Lloyd's algorithm: assign every point to its nearest centroid, then recompute each centroid as the mean of its assigned points, repeating until convergence. Its cost is **O(N × K × D × I)** (I = iterations), which becomes a bottleneck on modern datasets (e.g. 1M points × 128 dimensions × 64 clusters). Profiling shows ~95% of runtime is spent computing Euclidean distances between points and centroids — and those calculations are independent per point, so the phase is inherently parallelizable.
+K-Means clustering partitions $N$ unlabeled data points in $D$ dimensions into $K$ clusters using Lloyd's algorithm: assign every point to its nearest centroid by Euclidean distance, then recompute each centroid as the mean of its assigned points, repeating until the maximum centroid shift falls below $\varepsilon$ or a maximum iteration count $I$ is reached. Its computational cost is **$O(N \times K \times D \times I)$**, which becomes expensive on large datasets (e.g., 500k–5M points in 32–128 dimensions). Because point-to-centroid distance computations are independent across points, this project implements and benchmarks K-Means in C across four execution models — a **serial baseline**, **MPI-only** (distributed memory), **OpenMP-only** (shared memory), and **hybrid MPI + OpenMP** (coarse-grained `MPI_Scatterv` + `MPI_Allreduce` across ranks with fine-grained OpenMP threading and cache-line-padded per-thread accumulators inside each rank; default `schedule(dynamic, 1024)`, plus a separate `schedule(static)` build).
 
-This project implements a **high-performance hybrid parallel K-Means in C**:
+---
 
-1. A **serial baseline** to verify correctness.
-2. A **two-level parallel architecture**: MPI between processes (distributed memory, coarse-grained) + OpenMP inside each process (shared memory, fine-grained).
-3. **Strong & weak scaling benchmarks**, analyzed for speedup, parallel efficiency, communication overhead, and compared against Amdahl's Law.
-
-## Architecture
-
-Single Program Multiple Data (SPMD): every MPI process runs the same program on its own slice of the data.
-
-```mermaid
-flowchart TD
-    A["Master Node (Rank 0)<br/>Dataset: N Points &amp; K Centroids"] -->|MPI_Scatterv: N/P slices| B["MPI Process 0 (Rank 0)<br/>OpenMP Threads 0..T-1"]
-    A -->|MPI_Scatterv: N/P slices| C["MPI Process 1 (Rank 1)<br/>OpenMP Threads 0..T-1"]
-    A -->|MPI_Scatterv: N/P slices| D["MPI Process P-1 (Rank P-1)<br/>OpenMP Threads 0..T-1"]
-    B -->|Local Partial Sums| E["MPI_Allreduce (MPI_SUM)<br/>Global Centroid Aggregation"]
-    C -->|Local Partial Sums| E
-    D -->|Local Partial Sums| E
-    E --> F{"Convergence Check<br/>Δ Centroids &lt; ε?"}
-    F -->|Yes| G["Final Clusters &amp;<br/>Convergence Achieved"]
-    F -->|No - Next Iteration| H["New Centroids<br/>(computed identically on every rank)"]
-    H --> B
-    H --> C
-    H --> D
-```
-
-**Iteration workflow**
-
-1. **Initialization** — Rank 0 loads dataset metadata, selects the initial K centroids, broadcasts them.
-2. **Data Distribution** — the dataset is split into contiguous blocks of N/P points and distributed with `MPI_Scatterv` (variable counts, so N does not need to divide evenly by P). Each process stores only its local slice.
-3. **Distance Calculation (OpenMP)** — inside each process, `#pragma omp parallel for schedule(static)` assigns local points to their nearest centroid across the available threads.
-4. **Centroid Synchronization** — each rank computes local coordinate sums and per-cluster point counts; `MPI_Allreduce` with `MPI_SUM` aggregates them globally. Because every rank receives the global sums, every rank computes the **same new centroids locally** — no separate broadcast is needed.
-5. **Convergence Check** — if centroid displacement < ε (or max iterations reached), the algorithm terminates; otherwise the next iteration starts.
-
-| Phase | Execution Mode | PDC Technology & Method |
-|---|---|---|
-| Data Loading & Initialization | Serial (Master) | File I/O on Rank 0 |
-| Data Distribution | Parallel (Inter-Process) | `MPI_Scatterv` — N rows into P contiguous block slices |
-| Distance Computation | Parallel (Intra-Process) | OpenMP `#pragma omp parallel for schedule(static)` |
-| Centroid Synchronization | Parallel (Inter-Process) | `MPI_Allreduce(MPI_SUM)` on K×D sums and counts |
-| Convergence Check | Collective / Replicated | Displacement vs tolerance ε, identical on all ranks |
-
-See [docs/architecture.md](docs/architecture.md) for design details and decisions.
-
-## Repository Structure
-
-```
-.
-├── src/         # C implementations: serial, MPI, OpenMP, hybrid
-├── scripts/     # Python dataset generation & plotting
-├── data/        # Generated datasets (not committed — see data/README.md)
-├── benchmarks/  # Benchmark results (CSV) and scaling plots
-├── report/      # Final report and viva slides
-├── docs/        # Architecture and milestone documentation
-└── Makefile     # Build targets for all implementations
-```
-
-## Environment Setup
-
-Ubuntu 22.04 LTS (or WSL2), GCC with OpenMP support, OpenMPI:
+## Setup (Ubuntu 22.04 / WSL2)
 
 ```bash
 sudo apt update
-sudo apt install build-essential openmpi-bin libopenmpi-dev python3 python3-numpy python3-matplotlib
+sudo apt install build-essential openmpi-bin libopenmpi-dev python3 python3-numpy
+pip install -r ui/requirements.txt   # dashboard only (Streamlit 1.37.0, pinned)
 ```
 
-## Build & Run
+> On Python 3.12+, install the dashboard packages unpinned (`pip install streamlit pandas plotly numpy matplotlib`) instead of the 3.8–3.11 pins in `ui/requirements.txt`.
+
+---
+
+## Build
 
 ```bash
-make            # build whichever implementations exist so far
-make serial     # -> bin/kmeans_serial      (Milestone 1)
-make mpi        # -> bin/kmeans_mpi         (Milestone 2)
-make omp        # -> bin/kmeans_omp         (Milestone 3)
-make hybrid     # -> bin/kmeans_hybrid      (Milestone 4)
-make clean
+make && make hybrid-static
 ```
 
-Planned usage (arguments finalized with Milestone 1):
+This produces all **5 binaries** in `bin/`:
+- `bin/kmeans_serial` — serial reference baseline
+- `bin/kmeans_mpi` — MPI-only (`MPI_Scatterv` + `MPI_Allreduce`)
+- `bin/kmeans_omp` — OpenMP-only (cache-line-padded per-thread sums, `schedule(static)`)
+- `bin/kmeans_hybrid` — hybrid MPI + OpenMP (`schedule(dynamic, 1024)` default)
+- `bin/kmeans_hybrid_static` — hybrid MPI + OpenMP compiled with `-DHYBRID_STATIC_SCHEDULE` (`schedule(static)`)
+
+---
+
+## Datasets
+
+Datasets are **not committed** to the repository (gitignored, ~3.2 GB total for all benchmark tiers). Every dataset is deterministically reproducible with `--seed 42` using `scripts/gen_data.py`, which writes a headerless little-endian `float64` row-major `.bin` file plus a `.meta.json` sidecar.
+
+Quick smoke-test dataset (`small`, 100k × 16, K = 8):
 
 ```bash
-# generate a dataset: N points, D dimensions, true clusters, seed
-python3 scripts/gen_data.py --points 100000 --dims 16 --clusters 8 --seed 42 --out data/small.bin
-
-./bin/kmeans_serial  data/small.bin 8 100 0.0001
-mpirun -np 4 ./bin/kmeans_mpi     data/small.bin 8 100 0.0001
-mpirun -np 2 ./bin/kmeans_hybrid  data/small.bin 8 100 0.0001   # + OMP_NUM_THREADS=2 per process
+python3 scripts/gen_data.py --tier small --seed 42 --out data/small.bin
 ```
 
-Timing uses `MPI_Wtime()` / `omp_get_wtime()`; benchmark runs are repeated 3–5 times and reported as mean ± standard deviation.
+The **6 benchmark datasets** (all `--seed 42 --centre-range 1.0`, overlapping clusters so runs execute the full 100 iterations rather than converging in 2 iterations):
 
-## Benchmark Workloads
+```bash
+python3 scripts/gen_data.py --points 500000 --dims 64 --clusters 32 --seed 42 --centre-range 1.0 --out data/medium-hard.bin
+python3 scripts/gen_data.py --points 125000 --dims 64 --clusters 32 --seed 42 --centre-range 1.0 --out data/weak-125k.bin
+python3 scripts/gen_data.py --points 250000 --dims 64 --clusters 32 --seed 42 --centre-range 1.0 --out data/weak-250k.bin
+python3 scripts/gen_data.py --points 1000000 --dims 64 --clusters 32 --seed 42 --centre-range 1.0 --out data/weak-1m.bin
+python3 scripts/gen_data.py --points 1000000 --dims 128 --clusters 64 --seed 42 --centre-range 1.0 --out data/large-hard.bin
+python3 scripts/gen_data.py --points 5000000 --dims 32 --clusters 16 --seed 42 --centre-range 1.0 --out data/xl-hard.bin
+```
 
-| Tier | Points (N) | Dimensions (D) | Clusters (K) | Objective |
-|---|---|---|---|---|
-| Small | 100,000 | 16 | 8 | Debugging & correctness checks |
-| Medium | 500,000 | 64 | 32 | Thread scaling, memory profiling |
-| Large | 1,000,000 | 128 | 64 | Primary strong & weak scaling benchmarks |
-| Extra Large | 5,000,000 | 32 | 16 | Stress testing |
+| Dataset | Points ($N$) | Dimensions ($D$) | Clusters ($K$) | Centre Range | Purpose |
+|---|---:|---:|---:|---|---|
+| `small` | 100,000 | 16 | 8 | `[-10, 10]` | Smoke & correctness checks |
+| `medium-hard` | 500,000 | 64 | 32 | `[-1, 1]` | Primary strong scaling & static-vs-dynamic |
+| `weak-125k` | 125,000 | 64 | 32 | `[-1, 1]` | Weak scaling (1 rank) |
+| `weak-250k` | 250,000 | 64 | 32 | `[-1, 1]` | Weak scaling (2 ranks) |
+| `weak-1m` | 1,000,000 | 64 | 32 | `[-1, 1]` | Weak scaling (8 ranks) |
+| `large-hard` | 1,000,000 | 128 | 64 | `[-1, 1]` | Large-scale strong scaling |
+| `xl-hard` | 5,000,000 | 32 | 16 | `[-1, 1]` | Extra-large strong scaling |
 
-- **Strong scaling:** fixed dataset, 1/2/4/8 processing units → Speedup S = T₁/Tₚ, Efficiency E = S/P
-- **Weak scaling:** dataset grows proportionally with MPI ranks → near-flat time indicates good scaling
-- **Amdahl's Law:** serial fraction estimated from the sequential profile (expected s ≈ 0.02–0.05), observed speedup compared with the theoretical maximum
+---
+
+## Run
+
+Every binary takes the same CLI:
+
+```text
+<binary> <datafile> <N> <D> <K> <max_iters> <epsilon> [assignments_file]
+```
+
+Copy-paste examples (after generating `data/small.bin`):
+
+```bash
+./bin/kmeans_serial data/small.bin 100000 16 8 100 1e-4
+OMP_NUM_THREADS=2 mpirun --bind-to none -np 2 ./bin/kmeans_hybrid data/small.bin 100000 16 8 100 1e-4
+```
+
+> **`--bind-to none` is required** for hybrid MPI + OpenMP runs. OpenMPI binds each rank to a single CPU core by default, pinning all OpenMP threads of that rank onto one core so thread scaling stays flat — a measured finding documented in the report.
+
+To verify parallel assignments against the serial reference:
+
+```bash
+./bin/kmeans_serial data/small.bin 100000 16 8 100 1e-4 data/ref.assign
+OMP_NUM_THREADS=2 mpirun --bind-to none -np 2 ./bin/kmeans_hybrid data/small.bin 100000 16 8 100 1e-4 data/hyb.assign
+python3 scripts/compare_assignments.py --ref data/ref.assign --new data/hyb.assign
+```
+
+---
+
+## Reproduce the Benchmarks
+
+After building all 5 binaries and generating the 6 benchmark datasets above, run the four benchmark groups in order (`WEAK` → `LARGE-HARD` → `XL` → `STRONG`) into a fresh CSV (using a fresh path ensures `--resume` does not skip existing rows):
+
+```bash
+python3 benchmarks/run_benchmarks.py --only WEAK --repeats 3 --csv /tmp/repro.csv
+python3 benchmarks/run_benchmarks.py --only LARGE-HARD --repeats 3 --csv /tmp/repro.csv
+python3 benchmarks/run_benchmarks.py --only XL --repeats 3 --csv /tmp/repro.csv
+python3 benchmarks/run_benchmarks.py --only STRONG --repeats 3 --csv /tmp/repro.csv
+```
+
+- **Expected row totals:** `WEAK` (12) + `LARGE-HARD` (24) + `XL` (24) + `STRONG` (43) = **103 rows**.
+- **Estimated wall time:** ~1.5–2 hours on a 12-vCPU laptop (estimate; varies with host CPU).
+- **Committed results:**
+  - `benchmarks/results-faiz.csv` — 103 rows (Faiz's 12-vCPU WSL2 laptop)
+  - `benchmarks/results-muddassir.csv` — 55 rows (Seed VM, 4 vCPUs)
+
+See [benchmarks/README.md](benchmarks/README.md) for runner options and CSV schema details.
+
+---
+
+## Dashboard
+
+Launch the interactive Streamlit dashboard from the repository root:
+
+```bash
+streamlit run ui/app.py
+```
+
+Open `http://localhost:8501` in your browser (WSL2 forwards `localhost` to Windows automatically). The dashboard provides **4 tabs**:
+1. **Dataset Generator** — generate preset or custom datasets via `scripts/gen_data.py`.
+2. **Live Runner** — execute any of the 5 binaries with `mpirun --bind-to none` and inspect KPIs, compute-vs-communication split, and cluster counts.
+3. **Side-by-Side Compare** — run multiple modes sequentially and verify assignments against Serial via `scripts/compare_assignments.py`.
+4. **Benchmarks** — filter and inspect both committed benchmark CSVs (`benchmarks/results-faiz.csv` and `benchmarks/results-muddassir.csv`).
+
+---
+
+## Results Summary
+
+Headline measurements (all from the committed CSVs and final report):
+
+- **Correctness:** hybrid 2×2 vs serial on `medium-hard` — **0 mismatches out of 500,000**, identical centroids and identical SSE (`3.24662e+07`).
+- **Seed VM (4 vCPUs, `medium-hard`):** serial `39.06 s` → OpenMP 1×4 `17.31 s`, speedup **2.26×**.
+- **WSL2 (12 vCPUs, `medium-hard`):** serial `40.15 s` → hybrid 2×4 `11.29 s`, speedup **3.56×**.
+- **Static vs Dynamic (Seed VM):** `schedule(static)` beats `schedule(dynamic, 1024)` by **22.5%** at 1×4 (`43.01 s` vs `52.68 s`) and **14.8%** at 2×2 (`26.27 s` vs `30.14 s`) on uniform data.
+- **Amdahl's Law:** the effective serial fraction is not a small constant; on the 4-vCPU Seed VM it grows from **0.08** at $P=2$ to **0.26** at $P=4$ and **0.73** at $P=8$ (oversubscribed), showing that machine limits and communication/synchronization overhead dominate over the code's tiny serial fraction.
+
+---
+
+## Report
+
+The complete final project report (Nov 30, 2026), including methodology, architecture, correctness verification, scaling tables, figures, Amdahl's Law analysis, and conclusions, is in:
+
+- [report/PDC_Project_Report.pdf](report/PDC_Project_Report.pdf)
+
+---
 
 ## Milestones
 
 | # | Milestone | Status |
 |---|---|---|
-| M0 | Repository setup (README, Makefile, structure) | ✅ Done — 2 Nov 2026 |
-| M1 | Serial baseline in C + dataset generator | ⬜ Planned |
-| M2 | MPI version (Scatterv + Allreduce) | ⬜ Planned |
-| M3 | OpenMP version (parallel assignment loop) | ⬜ Planned |
-| M4 | Hybrid MPI + OpenMP integration & correctness vs serial | ⬜ Planned |
-| M5 | Strong/weak scaling benchmarks & plots | ⬜ Planned |
-| M6 | Final report & viva presentation | ⬜ Planned |
+| M0 | Repository setup (README, Makefile, structure, docs) | ✅ Done — 2 Nov 2026 |
+| M1 | Serial baseline (`src/kmeans_serial.c`) + dataset generator | ✅ Done — merged by 18 Nov 2026 |
+| M2 | MPI version (`src/kmeans_mpi.c`: Scatterv + Allreduce) | ✅ Done — merged by 18 Nov 2026 |
+| M3 | OpenMP version (`src/kmeans_omp.c`: padded per-thread sums) | ✅ Done — merged by 18 Nov 2026 |
+| M4 | Hybrid MPI + OpenMP (`src/kmeans_hybrid.c`) & correctness verification | ✅ Done — merged by 18 Nov 2026 |
+| M5 | Strong/weak/large/XL scaling benchmarks (Seed VM + WSL2) | ✅ Done — WSL2 results 30 Nov 2026 |
+| M6 | Final report PDF, Streamlit dashboard, and reproduction README | ✅ Done — 30 Nov 2026 |
 
-Details in [docs/milestones.md](docs/milestones.md).
-
-## Expected Deliverables
-
-1. Working, modular Hybrid MPI + OpenMP K-Means implementation in C with a clean Makefile.
-2. Verification that parallel clustering assignments match the serial baseline.
-3. Measurable speedup and efficiency gains on multi-core hardware.
-4. Scaling plots (Speedup vs Cores, Efficiency, Weak Scaling).
-5. Final report explaining findings and communication trade-offs, plus a viva presentation.
+See [docs/architecture.md](docs/architecture.md) and [docs/milestones.md](docs/milestones.md) for design and milestone notes.

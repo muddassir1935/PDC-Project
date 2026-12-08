@@ -1,16 +1,29 @@
-# benchmarks/ — Results & Scaling Plots
+# benchmarks/ — Benchmark Runner & Team-Machine Results
 
-Milestone 5 results (14 Nov 2026, branch `feature/m5-benchmarks`):
+## Committed Result CSVs
 
-- `results.csv` — one row per run configuration: implementation, MPI ranks, OpenMP threads, dataset tier, mean time, std deviation, speedup, efficiency.
-- `speedup.png` — Speedup vs processing units (strong scaling), with the Amdahl's Law theoretical curve.
-- `efficiency.png` — Parallel efficiency vs processing units.
-- `weak_scaling.png` — Execution time vs ranks at proportionally growing dataset size.
-- `schedule.png` — Static vs dynamic OpenMP schedule (hybrid 2x2, 1x4).
-- `run_benchmarks.py` — the runner (3 repeats per config; `--resume` skips finished configs after an interrupted run).
-- `plot_benchmarks.py` — regenerates all four PNGs from `results.csv`.
-- `M5_RUN_LOG.md` — full methodology, machine, datasets, timing definitions, and the results tables with the honest reading (host-capped VM numbers, what needs a re-run on real hardware).
+Only team-machine benchmark runs are committed to the repository (one CSV per machine):
 
-Methodology: every configuration runs 3–5 times; reported times are mean ± standard deviation. Compute time and MPI communication time are recorded separately. Runs that oversubscribe the machine's physical cores are labelled as oversubscribed.
+| File | Machine | Rows | Experiments / Configurations |
+|---|---|---:|---|
+| `results-muddassir.csv` | Seed Ubuntu VM (i5-1235U, 4 vCPUs, 5.8 GB RAM) | 55 | Strong scaling (`medium-hard`, 1–8 units, 3 repeats; 1 repeat for hybrid 1×1) + static vs dynamic (`1×4`, `2×2`) |
+| `results-faiz.csv` | Faiz WSL2 Ubuntu 22.04 (i5-1235U, 12 vCPUs, 7.6 GiB RAM) | 103 | `WEAK` (12) + `LARGE-HARD` (24) + `XL` (24) + `STRONG` (43), 3 repeats per config (1 repeat for hybrid 1×1), with `mpirun --bind-to none` |
 
-Headline caveat: this VM shares ~1.5 CPUs, so all speedups plateau at ~2.4–2.75x — a machine artefact, not a code limit. See `M5_RUN_LOG.md` before quoting any number in the report.
+## Benchmark Runner (`run_benchmarks.py`)
+
+Run experiments incrementally (rows are flushed after each run):
+
+```bash
+python3 benchmarks/run_benchmarks.py --only <GROUP> --repeats 3 --csv /tmp/repro.csv
+```
+
+Options:
+- `--only` — `STRONG` | `WEAK` | `LARGE` | `STATIC` | `LARGE-HARD` | `XL` | `ALL` (default: `ALL`)
+- `--repeats` — number of repeats per configuration (default: `3`)
+- `--resume` — skip configurations already completed in the target `--csv`
+- `--csv` — output CSV path (use a fresh file for a clean reproduction run)
+- `--cores` — core count used to set the `oversubscribed` column (default: detected CPU count)
+
+## Figures
+
+Scaling and scheduling figures are included directly in [report/PDC_Project_Report.pdf](../report/PDC_Project_Report.pdf) rather than committed as standalone PNG files in `benchmarks/`.
